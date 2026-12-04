@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { format, isYesterday } from "date-fns";
 import { useTeam } from "@/hooks/use-team";
+import { AllowanceDayFacts } from "@/components/allowance-day-facts";
+import type { WeighInDayFacts } from "@/lib/weigh-in-day";
 import { buildWeightChart, knownWeighIns } from "@/lib/weight-chart";
 import { WeightTrendChart } from "@/components/dashboard/weight-trend-chart";
 import { nextStepLabel, nextWeighIn } from "@/lib/next-weigh-in";
@@ -30,7 +32,7 @@ interface Message {
  * Unified AI Coach - Calculated guidance (free) + AI chat (opt-in)
  * Shows weight, local calculations, and optional AI advice
  */
-export function AiCoachProactive() {
+export function AiCoachProactive({ dayFacts = null }: { dayFacts?: WeighInDayFacts | null }) {
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -536,6 +538,12 @@ export function AiCoachProactive() {
               </span>
             )}
           </div>
+
+          {dayFacts && (
+            <div className="mt-3">
+              <AllowanceDayFacts facts={dayFacts} />
+            </div>
+          )}
 
           {/* The one thing to do next */}
           {nextStep && (

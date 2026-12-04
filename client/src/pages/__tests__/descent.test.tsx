@@ -9,10 +9,19 @@ const hook = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 
+const teamEvents = vi.hoisted(() => ({ list: [] as Array<{ id: string; name: string; eventDate: string; days: 1 | 2; allowance: number }> }));
+
 vi.mock('@/hooks/use-descent-plan', () => ({ useDescentPlan: () => hook }));
+vi.mock('@/hooks/use-team', () => ({
+  useTeam: () => ({
+    membership: { team: { id: 't', name: 'Coast Guard', coachId: 'c' }, events: teamEvents.list, skipped: [] },
+    coached: null,
+    status: 'ready',
+  }),
+}));
 vi.mock('@/lib/store', () => ({
   useStore: () => ({
-    profile: { simulatedDate: new Date(2026, 10, 7, 12) },
+    profile: { simulatedDate: new Date(2026, 10, 7, 12), targetWeightClass: 125 },
     logs: [{ id: 'm', type: 'morning', weight: 118.6, date: new Date(2026, 10, 7, 6) }],
   }),
 }));
@@ -29,6 +38,7 @@ beforeEach(() => {
   hook.plan = { ...plan, weighIns: [] };
   hook.status = 'ready';
   hook.save.mockReset().mockResolvedValue(null);
+  teamEvents.list = [];
 });
 
 describe('Descent plan page', () => {
@@ -40,6 +50,30 @@ describe('Descent plan page', () => {
     fireEvent.change(screen.getByLabelText('Minimum weight (lb)'), { target: { value: '114.41' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
     expect(hook.save).toHaveBeenCalledWith({ assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41, weighIns: [] });
+  });
+
+  it('on an allowance day, shows the scale limit and the plan weight without the extra pound', () => {
+    teamEvents.list = [{ id: 'open', name: 'New England Open', eventDate: '2026-11-07', days: 1, allowance: 1 }];
+    render(<Descent />);
+    const today = within(screen.getByRole('region', { name: 'Today' }));
+    expect(today.getByText('Scale limit')).toBeInTheDocument();
+    expect(today.getByText('126.0 lb')).toBeInTheDocument();
+    expect(today.getByText('125 class + 1 lb')).toBeInTheDocument();
+    expect(today.getByText('Plan weight')).toBeInTheDocument();
+    expect(today.getByText('114.41 lb')).toBeInTheDocument();
+    expect(today.getByText('Descent plan. No extra pound.')).toBeInTheDocument();
+  });
+
+  it('with two meets today at different allowances, uses the lower one and points to Not wrestling', () => {
+    teamEvents.list = [
+      { id: 'open', name: 'New England Open', eventDate: '2026-11-07', days: 1, allowance: 1 },
+      { id: 'dual', name: 'Dual', eventDate: '2026-11-07', days: 1, allowance: 0 },
+    ];
+    render(<Descent />);
+    const today = within(screen.getByRole('region', { name: 'Today' }));
+    expect(today.getByText('125.0 lb')).toBeInTheDocument();
+    expect(today.getByText(/Two meets are on this day with different allowances\. Using \+0 until you mark the meet you are not wrestling/)).toBeInTheDocument();
+    expect(today.getByRole('link', { name: /team page/i })).toHaveAttribute('href', '/team');
   });
 
   it('shows today as facts: lowest allowed weight, lightest class, and the morning weight against the line', () => {

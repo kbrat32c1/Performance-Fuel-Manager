@@ -12,6 +12,8 @@
  * Integer math throughout: weights in hundredths of a pound, weekly loss in tenths.
  */
 
+import { ALLOWANCE_RANGE_MESSAGE, isLegalAllowance } from './weigh-in-allowance';
+
 export const NCAA_CLASSES = [125, 133, 141, 149, 157, 165, 174, 184, 197, 285] as const;
 
 export interface OfficialWeighIn {
@@ -150,7 +152,10 @@ export function collapseFlat(rows: DescentRow[], keep: (r: DescentRow) => boolea
   return out;
 }
 
-export function validateDescentInput(input: Partial<DescentInput>): string | null {
+export function validateDescentInput(
+  input: Partial<DescentInput>,
+  opts?: { storedWeighIns?: OfficialWeighIn[] },
+): string | null {
   const date = (x: unknown) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && addDaysKey(x, 0) === x;
   const weight = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 50 && x <= 400;
   if (!date(input.assessmentDate)) return 'Enter the assessment date.';
@@ -161,7 +166,9 @@ export function validateDescentInput(input: Partial<DescentInput>): string | nul
   for (const w of input.weighIns ?? []) {
     if (!date(w.date) || !weight(w.weight)) return 'Each weigh-in needs a date and a weight between 50 and 400 lb.';
     if (w.date <= input.assessmentDate!) return 'Official weigh-ins must come after the assessment date.';
-    if (!Number.isInteger(w.allowance) || w.allowance < 0 || w.allowance > 5) return 'Allowance must be 0 to 5 lb.';
+    // 0 to 2 on a new save. An older row saved under the old 0 to 5 range may be re-saved unchanged.
+    const prior = opts?.storedWeighIns?.find(s => s.date === w.date)?.allowance;
+    if (!isLegalAllowance(w.allowance) && !(prior !== undefined && w.allowance === prior)) return ALLOWANCE_RANGE_MESSAGE;
     if (seen.has(w.date)) return 'Enter one official weigh-in per date.';
     seen.add(w.date);
   }

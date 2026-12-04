@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { useStore } from "@/lib/store";
+import { allowanceLb, scaleLimitLb } from "@/lib/weigh-in-allowance";
 import { startOfDay, format, subDays } from "date-fns";
 
 export interface Celebration {
@@ -13,7 +14,7 @@ export interface Celebration {
 // Session-level tracking to avoid repeating celebrations
 const celebrated = new Set<string>();
 
-export function useCelebrations() {
+export function useCelebrations(allowance = 0) {
   const { logs, profile, calculateTarget, getDaysUntilWeighIn, getDailyTracking } = useStore();
   const [celebration, setCelebration] = useState<Celebration | null>(null);
   const prevLogCountRef = useRef(logs.length);
@@ -64,13 +65,17 @@ export function useCelebrations() {
     // Get today's morning log
     const morningLog = todayLogs.find(l => l.type === 'morning');
 
-    // 1. MADE WEIGHT — official weigh-in on competition day ≤ target weight class
-    if (daysUntil === 0 && (newestLog.type === 'weigh-in' || newestLog.type === 'morning') && newestLog.weight <= targetWeightClass) {
+    // 1. MADE WEIGHT — competition day at or under the scale limit (class + allowance in effect)
+    const scaleLimit = scaleLimitLb(targetWeightClass, allowance);
+    const extra = allowanceLb(allowance);
+    if (daysUntil === 0 && (newestLog.type === 'weigh-in' || newestLog.type === 'morning') && newestLog.weight <= scaleLimit) {
       trigger({
         type: 'made-weight',
         emoji: '🏆',
         title: 'YOU MADE WEIGHT!',
-        subtitle: `${newestLog.weight.toFixed(1)} lbs — under ${targetWeightClass} lb class. Go compete!`,
+        subtitle: extra
+          ? `${newestLog.weight.toFixed(1)} lbs — at or under the ${scaleLimit} lb scale limit (${targetWeightClass} class + ${extra}). Go compete!`
+          : `${newestLog.weight.toFixed(1)} lbs — at or under the ${targetWeightClass} lb class. Go compete!`,
         confetti: true,
       });
       return;
@@ -190,7 +195,7 @@ export function useCelebrations() {
       return;
     }
 
-  }, [logs, profile, calculateTarget, getDaysUntilWeighIn, getDailyTracking, trigger]);
+  }, [logs, profile, calculateTarget, getDaysUntilWeighIn, getDailyTracking, trigger, allowance]);
 
   return { celebration, dismiss };
 }

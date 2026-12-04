@@ -9,7 +9,10 @@ import { BackToToday } from "@/components/back-to-today";
 import { MobileLayout } from "@/components/mobile-layout";
 import { useStore } from "@/lib/store";
 import { useDescentPlan } from "@/hooks/use-descent-plan";
+import { useTeam } from "@/hooks/use-team";
+import { AllowanceDayFacts } from "@/components/allowance-day-facts";
 import { cn } from "@/lib/utils";
+import { weighInDayFacts, type WeighInDayFacts } from "@/lib/weigh-in-day";
 import {
   buildDescentPlan, rowOn, firstOpenDate, addDaysKey, validateDescentInput, collapseFlat,
   type DescentInput, type DescentPlan, type DescentRow, type OfficialWeighIn,
@@ -23,8 +26,18 @@ const inputClass = "h-11 w-full rounded-lg border border-muted bg-background px-
 export default function Descent() {
   const { profile, logs } = useStore();
   const { plan, status, save } = useDescentPlan();
+  const team = useTeam();
   const todayKey = format(profile.simulatedDate || new Date(), 'yyyy-MM-dd');
   const [editing, setEditing] = useState(false);
+  const dayFacts = !editing && plan
+    ? weighInDayFacts({
+        weightClass: profile.targetWeightClass,
+        date: todayKey,
+        events: team.membership?.events ?? [],
+        skippedIds: team.membership?.skipped ?? [],
+        plan,
+      })
+    : null;
 
   return (
     <MobileLayout className="lg:max-w-xl">
@@ -52,6 +65,7 @@ export default function Descent() {
             plan={plan}
             todayKey={todayKey}
             morning={logForDay(logs, 'morning', todayKey)?.weight}
+            dayFacts={dayFacts}
             onSave={save}
             onEdit={() => setEditing(true)}
           />
@@ -83,7 +97,7 @@ function SetupForm({ initial, onSave, onCancel }: {
       minimumWeight: Number(minimumWeight),
       weighIns: initial?.weighIns ?? [],
     };
-    const invalid = validateDescentInput(next);
+    const invalid = validateDescentInput(next, { storedWeighIns: initial?.weighIns });
     if (invalid) { setError(invalid); return; }
     setSaving(true);
     setError(await onSave(next));
@@ -125,10 +139,11 @@ function SetupForm({ initial, onSave, onCancel }: {
   );
 }
 
-export function PlanView({ plan, todayKey, morning, onSave, onEdit }: {
+export function PlanView({ plan, todayKey, morning, dayFacts, onSave, onEdit }: {
   plan: DescentInput;
   todayKey: string;
   morning?: number;
+  dayFacts?: WeighInDayFacts | null;
   onSave: (p: DescentInput) => Promise<string | null>;
   onEdit: () => void;
 }) {
@@ -177,10 +192,17 @@ export function PlanView({ plan, todayKey, morning, onSave, onEdit }: {
     <>
       {today ? (
         <section className="rounded-xl border border-muted bg-card px-3 py-3" aria-label="Today">
-          <div className="grid grid-cols-2 gap-3">
-            <Fact label="Eligible weight today" value={`${lb(today.allowed)} lb`} />
-            <Fact label="Lowest eligible class" value={String(today.eligibleClass)} />
-          </div>
+          {dayFacts ? (
+            <AllowanceDayFacts facts={dayFacts} />
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <Fact label="Eligible weight today" value={`${lb(today.allowed)} lb`} />
+              <Fact label="Lowest eligible class" value={String(today.eligibleClass)} />
+            </div>
+          )}
+          {dayFacts && (
+            <p className="mt-2 text-xs text-muted-foreground">Lowest eligible class {today.eligibleClass}</p>
+          )}
           {diff !== null && (
             <p className="mt-2 text-xs text-muted-foreground">
               This morning {morning!.toFixed(1)} lb · {Math.abs(diff) < 0.005 ? 'at eligible weight' : `${Math.abs(diff).toFixed(2)} ${diff > 0 ? 'above' : 'below'} eligible weight`}
@@ -429,7 +451,8 @@ function RowEditor({ date, isFuture, allowed, official, preview, dayBeforeHasWei
           <span className="text-xs font-bold">Allowance</span>
           <select value={allowance} onChange={e => setAllowance(Number(e.target.value))}
             className="h-11 w-full rounded-lg border border-muted bg-background px-2">
-            {[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>+{n} lb</option>)}
+            {/* 0 to 2. An older saved value above 2 stays listed so the row can be re-saved unchanged. */}
+            {[0, 1, 2, ...(allowance > 2 ? [allowance] : [])].map(n => <option key={n} value={n}>+{n} lb</option>)}
           </select>
         </label>
       </div>

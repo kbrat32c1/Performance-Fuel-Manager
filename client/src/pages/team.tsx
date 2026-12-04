@@ -9,6 +9,7 @@ import { MobileLayout } from "@/components/mobile-layout";
 import { useTeam, useTeamRoster, type Team } from "@/hooks/use-team";
 import { cn } from "@/lib/utils";
 import { dayKey, describeWeighIn, nextScheduledWeighIn, eventDays, takePendingTeamCode, type TeamEvent } from "@/lib/team-schedule";
+import { SplitSquadNote } from "@/components/allowance-day-facts";
 
 const inputClass = "h-11 w-full rounded-lg border border-muted bg-background px-3 text-base focus:outline-none focus:ring-2 focus:ring-primary";
 const primaryButton = "h-11 rounded-lg bg-primary px-4 font-bold text-primary-foreground disabled:opacity-60";
@@ -267,7 +268,8 @@ function EventForm({ event, onSave, onCancel, onDelete }: {
           ))}
         </div>
         <p className="text-xs text-muted-foreground">
-          {days === 2 ? 'Day 2 of a tournament usually gets +1 lb.' : 'Use +1 lb when this meet is the day after another one.'}
+          +1 for back-to-back duals (max 1 lb, Rule 9.3.2). Tournaments add +1 per extra day: day 2 +1, day 3 +2 (Rule 9.4.5).
+          For day 3, add a 1-day event on that date with +2.
         </p>
       </fieldset>
       {error && <p role="alert" className="text-sm font-bold text-destructive">{error}</p>}
@@ -383,6 +385,7 @@ function AthletePanel({ team, events, skipped, todayKey, onSkip, onLeave }: {
       <div className="rounded-lg bg-primary/10 p-3">
         <p className="text-xs font-bold text-primary">Your next weigh-in</p>
         <p className="font-bold">{next ? describeWeighIn(next) : 'None left on the schedule'}</p>
+        {next && <SplitSquadNote facts={{ ambiguous: !!next.ambiguous, allowanceLb: next.allowance }} teamLink={false} />}
       </div>
 
       <div>

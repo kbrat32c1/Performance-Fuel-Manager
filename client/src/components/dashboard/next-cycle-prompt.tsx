@@ -22,7 +22,7 @@ interface NextCyclePromptProps {
   updateProfile: (updates: any) => void;
   daysUntilWeighIn: number;
   /** On a team: the next weigh-in from the coach's schedule (null when none are left). */
-  team?: { name: string; next: ScheduledWeighIn | null; passedAllowance?: number };
+  team?: { name: string; next: ScheduledWeighIn | null; passedAllowance?: number; passedAmbiguous?: boolean };
 }
 
 const dateKey = (d: Date) => format(d, "yyyy-MM-dd");
@@ -140,10 +140,15 @@ function AfterWeighIn({ profile, updateProfile, team }: Omit<NextCyclePromptProp
                     <span className="text-xs font-bold">Allowance</span>
                     <select value={allowance} onChange={e => { setAllowance(Number(e.target.value)); setAllowanceEdited(true); }}
                       className="h-11 w-full rounded-md border border-input bg-background px-2 text-sm">
-                      {[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>+{n} lb</option>)}
+                      {[0, 1, 2].map(n => <option key={n} value={n}>+{n} lb</option>)}
                     </select>
                   </label>
                 </div>
+                {team?.passedAmbiguous && !allowanceEdited && (
+                  <p role="note" className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    Two meets were on this day with different allowances. Showing +{allowance}. Pick the allowance for the meet you wrestled.
+                  </p>
+                )}
                 {dayBeforeHasWeighIn && (
                   <label className="flex min-h-11 items-center gap-3 text-sm">
                     <input type="checkbox" checked={secondDay} onChange={e => setSecondDay(e.target.checked)} className="h-5 w-5" />

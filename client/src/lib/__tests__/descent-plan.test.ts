@@ -92,4 +92,31 @@ describe('classes and validation', () => {
     expect(validateDescentInput({ assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41, weighIns: [{ date: '2026-09-01', weight: 128, allowance: 0 }] })).toMatch(/after the assessment/);
     expect(validateDescentInput({ assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41, weighIns: [] })).toBeNull();
   });
+
+  it('accepts 0, 1 or 2 lb on a new save, rejects 3, and keeps an unchanged older value', () => {
+    const base = { assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41 };
+    const old = { date: '2026-10-01', weight: 128, allowance: 5 };
+    for (const allowance of [0, 1, 2]) {
+      expect(validateDescentInput({ ...base, weighIns: [{ date: '2026-10-01', weight: 128, allowance }] })).toBeNull();
+    }
+    expect(validateDescentInput({ ...base, weighIns: [{ date: '2026-10-01', weight: 128, allowance: 3 }] })).toMatch(/0, 1 or 2/);
+    expect(validateDescentInput({ ...base, weighIns: [old] })).toMatch(/0, 1 or 2/);
+    expect(validateDescentInput({ ...base, weighIns: [old] }, { storedWeighIns: [old] })).toBeNull();
+    expect(validateDescentInput({ ...base, weighIns: [{ ...old, allowance: 3 }] }, { storedWeighIns: [old] })).toMatch(/0, 1 or 2/);
+  });
+});
+
+describe('allowance does not raise the plan weight', () => {
+  const base: DescentInput = { assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41, weighIns: [] };
+
+  it('leaves that day\'s line unchanged and credits a +2 day up to 2 lb', () => {
+    const line = rowOn(buildDescentPlan(base, '2026-10-01'), '2026-10-01')!.allowed;
+    const weight = Math.round((line + 1.5) * 100) / 100;
+    const withTwo = buildDescentPlan({ ...base, weighIns: [{ date: '2026-10-01', weight, allowance: 2 }] }, '2026-10-02');
+    const withOne = buildDescentPlan({ ...base, weighIns: [{ date: '2026-10-01', weight, allowance: 1 }] }, '2026-10-02');
+
+    expect(rowOn(withTwo, '2026-10-01')!.allowed).toBe(line);
+    expect(rowOn(withTwo, '2026-10-01')!.weighIn).toMatchObject({ allowance: 2, counted: true });
+    expect(rowOn(withTwo, '2026-10-02')!.allowed).toBeLessThan(rowOn(withOne, '2026-10-02')!.allowed);
+  });
 });
