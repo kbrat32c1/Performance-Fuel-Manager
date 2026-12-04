@@ -4,6 +4,9 @@ import { useStore } from "@/lib/store";
 import { useWhoopAutoSync } from "@/hooks/use-whoop-auto-sync";
 import { useTeam } from "@/hooks/use-team";
 import { dayKey, nextScheduledWeighIn, peekPendingTeamCode, allowanceForDate } from "@/lib/team-schedule";
+import { useDescentPlan } from "@/hooks/use-descent-plan";
+import { weighInDayFacts, type WeighInDayFacts } from "@/lib/weigh-in-day";
+import { AllowanceDayFacts } from "@/components/allowance-day-facts";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1154,6 +1157,7 @@ export default function Dashboard() {
   // Team schedule: keep the athlete's weigh-in date on the coach's schedule. While a passed
   // weigh-in still waits for its official weight, leave it so the prompt can ask for it.
   const team = useTeam();
+  const descentPlan = useDescentPlan();
   const scheduledNext = team.membership
     ? nextScheduledWeighIn(team.membership.events, team.membership.skipped, dayKey(new Date()))
     : null;
@@ -1173,7 +1177,15 @@ export default function Dashboard() {
   }, [isViewingHistorical, team.membership, scheduledNext?.date, profile.weighInDate, profile.weighInCleared, profile.nextCyclePromptDismissed, daysUntilWeighIn]);
   const [compDayDismissed, setCompDayDismissed] = useState(() => sessionStorage.getItem('compDayBannerDismissed') === 'true');
   const today = startOfDay(new Date());
-  const { celebration, dismiss: dismissCelebration } = useCelebrations();
+  const dayFacts = profile.targetWeightClass
+    ? weighInDayFacts({
+        weightClass: profile.targetWeightClass,
+        date: dayKey(displayDate),
+        events: team.membership?.events ?? [],
+        plan: descentPlan.plan,
+      })
+    : null;
+  const { celebration, dismiss: dismissCelebration } = useCelebrations(daysUntilWeighIn === 0 ? (dayFacts?.allowanceLb ?? 0) : 0);
   const isOnline = useOnlineStatus();
   const { toast, toasts } = useToast();
   // A celebration waits for any toast to clear, since both appear at the top of the screen.
@@ -1868,7 +1880,7 @@ export default function Dashboard() {
       {/* Replaces old DecisionZone and floating chat widget            */}
       {/* ═══════════════════════════════════════════════════════ */}
       {!isViewingHistorical && !isSparGeneral && daysUntilWeighIn >= 0 && !profile.weighInCleared && (
-        <AiCoachProactive />
+        <AiCoachProactive dayFacts={dayFacts} />
       )}
 
       {/* Next Cycle Prompt — shows when weigh-in has passed (competition only) */}
@@ -1963,7 +1975,7 @@ export default function Dashboard() {
       {/* WEEK OVERVIEW — collapsed by default, tap to see week plan */}
       {/* ═══════════════════════════════════════════════════════ */}
       {!isSparGeneral && daysUntilWeighIn >= 0 && !profile.weighInCleared && (
-        <WhatsNextCard getTomorrowPlan={getTomorrowPlan} getWeeklyPlan={getWeeklyPlan} descentData={descentData} timeUntilWeighIn={daysUntilWeighIn >= 0 ? (() => { const t = getTimeUntilWeighIn(); return t === 'WEIGH-IN TIME' ? null : t; })() : null} daysUntilWeighIn={daysUntilWeighIn} healthData={healthData} refreshData={refreshData} healthDayStr={healthDayStr} />
+        <WhatsNextCard getTomorrowPlan={getTomorrowPlan} getWeeklyPlan={getWeeklyPlan} descentData={descentData} dayFacts={dayFacts} timeUntilWeighIn={daysUntilWeighIn >= 0 ? (() => { const t = getTimeUntilWeighIn(); return t === 'WEIGH-IN TIME' ? null : t; })() : null} daysUntilWeighIn={daysUntilWeighIn} healthData={healthData} refreshData={refreshData} healthDayStr={healthDayStr} />
       )}
 
       {/* ═══════════════════════════════════════════════════════ */}
@@ -2662,12 +2674,13 @@ function fmtLoss(loss: number): string {
   return loss >= 0 ? `-${loss.toFixed(1)}` : `+${Math.abs(loss).toFixed(1)}`;
 }
 
-function WhatsNextCard({ getTomorrowPlan, getWeeklyPlan, descentData, timeUntilWeighIn, daysUntilWeighIn, healthData, refreshData, healthDayStr }: {
+function WhatsNextCard({ getTomorrowPlan, getWeeklyPlan, descentData, dayFacts, timeUntilWeighIn, daysUntilWeighIn, healthData, refreshData, healthDayStr }: {
   getTomorrowPlan: () => any;
   getWeeklyPlan: () => any[];
   healthData: DbHealthData[];
   refreshData: () => Promise<void>;
   healthDayStr: string;
+  dayFacts?: WeighInDayFacts | null;
   descentData: {
     avgOvernightDrift: number | null;
     avgDriftRateOzPerHr: number | null;
@@ -2820,8 +2833,9 @@ function WhatsNextCard({ getTomorrowPlan, getWeeklyPlan, descentData, timeUntilW
   // Don't show Cut Score when no active weigh-in or no morning weight logged today
   const cutScore = !effectiveCompDay && daysUntilWeighIn > 0 && !profile.weighInCleared && hasTodayMorningWeight() ? getCutScore(healthDataForCutScore) : null;
   // On comp day (no Cut Score), use weight vs goal for card color
+  const scaleLimit = dayFacts?.scaleLimit ?? descentData.targetWeight;
   const compDayZone = effectiveCompDay && descentData.currentWeight !== null
-    ? (descentData.currentWeight <= descentData.targetWeight ? 'green' : 'yellow')
+    ? (descentData.currentWeight <= scaleLimit ? 'green' : 'yellow')
     : 'neutral';
   const statusZone = cutScore ? cutScore.zone : compDayZone;
   const cardBorder = statusZone === 'green' ? 'border-green-500/50'
@@ -2889,13 +2903,21 @@ function WhatsNextCard({ getTomorrowPlan, getWeeklyPlan, descentData, timeUntilW
                   : <CutScoreGauge locked />
               )}
 
-              {/* ═══ COMP DAY: MADE WEIGHT SUMMARY ═══ */}
-              {effectiveCompDay && descentData.currentWeight !== null && descentData.currentWeight <= descentData.targetWeight && (
+              {/* ═══ ALLOWANCE DAY: scale limit vs plan weight ═══ */}
+              {dayFacts && (
+                <div className="px-4 pt-4">
+                  <AllowanceDayFacts facts={dayFacts} />
+                </div>
+              )}
+
+              {/* ═══ COMP DAY: MADE WEIGHT SUMMARY — scale limit, not the bare class ═══ */}
+              {effectiveCompDay && descentData.currentWeight !== null && descentData.currentWeight <= scaleLimit && (
                 <div className="px-4 pt-4 pb-2 text-center">
                   <div className="text-3xl mb-1">🏆</div>
                   <div className="text-lg font-bold text-green-500">Made Weight!</div>
                   <div className="text-xs text-muted-foreground mt-1">
                     Weighed in at {descentData.currentWeight.toFixed(1)} lbs
+                    {dayFacts ? ` · scale limit ${scaleLimit.toFixed(1)} lb` : ''}
                   </div>
                   {descentData.totalLost !== null && descentData.totalLost > 0 && (
                     <div className="text-xs text-muted-foreground/60 mt-1">
@@ -2932,10 +2954,10 @@ function WhatsNextCard({ getTomorrowPlan, getWeeklyPlan, descentData, timeUntilW
                 </div>
                 <div>
                   <span className="text-xs text-muted-foreground block">
-                    {daysUntilWeighIn > 5 ? 'Walk-around' : 'Goal'}
+                    {dayFacts ? 'Class' : daysUntilWeighIn > 5 ? 'Walk-around' : 'Goal'}
                   </span>
                   <span className="font-mono font-bold text-sm text-green-500">
-                    {daysUntilWeighIn > 5 ? Math.round(descentData.targetWeight * 1.07) : descentData.targetWeight}
+                    {dayFacts || daysUntilWeighIn <= 5 ? descentData.targetWeight : Math.round(descentData.targetWeight * 1.07)}
                   </span>
                   {daysUntilWeighIn > 5 && (
                     <span className="text-xs text-muted-foreground block">class: {descentData.targetWeight}</span>
@@ -2949,9 +2971,9 @@ function WhatsNextCard({ getTomorrowPlan, getWeeklyPlan, descentData, timeUntilW
                   <span className="text-xs text-muted-foreground">Projected</span>
                   <span className={cn(
                     "font-mono font-bold text-xs",
-                    descentData.projectedSaturday <= descentData.targetWeight
+                    descentData.projectedSaturday <= scaleLimit
                       ? "text-green-500"
-                      : descentData.projectedSaturday <= descentData.targetWeight * 1.03
+                      : descentData.projectedSaturday <= scaleLimit * 1.03
                         ? "text-orange-500"
                         : "text-red-500"
                   )}>
@@ -2962,9 +2984,9 @@ function WhatsNextCard({ getTomorrowPlan, getWeeklyPlan, descentData, timeUntilW
 
               {/* ═══ PROGRESS WARNING — only when projected over during comp week ═══ */}
               {descentData.totalLost !== null && descentData.currentWeight && daysUntilWeighIn <= 5 && (() => {
-                const toGoal = (descentData.currentWeight - descentData.targetWeight).toFixed(1);
-                const projectedOver = descentData.projectedSaturday !== null && descentData.projectedSaturday > descentData.targetWeight;
-                const projectedOverAmt = descentData.projectedSaturday !== null ? (descentData.projectedSaturday - descentData.targetWeight).toFixed(1) : '0';
+                const toGoal = (descentData.currentWeight - scaleLimit).toFixed(1);
+                const projectedOver = descentData.projectedSaturday !== null && descentData.projectedSaturday > scaleLimit;
+                const projectedOverAmt = descentData.projectedSaturday !== null ? (descentData.projectedSaturday - scaleLimit).toFixed(1) : '0';
 
                 // Only show banner when projected over — green projections speak for themselves
                 if (!projectedOver) return null;

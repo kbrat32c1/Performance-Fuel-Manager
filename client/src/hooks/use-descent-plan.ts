@@ -63,7 +63,7 @@ export function useDescentPlan() {
   }, [user]);
 
   const save = useCallback(async (next: DescentInput): Promise<string | null> => {
-    const invalid = validateDescentInput(next);
+    const invalid = validateDescentInput(next, { storedWeighIns: plan?.weighIns });
     if (invalid) return invalid;
     if (!user) return 'Sign in to save your descent plan.';
     const weighIns = [...next.weighIns].sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -80,7 +80,7 @@ export function useDescentPlan() {
     setPlan(saved);
     try { localStorage.setItem(cacheKey(user.id), JSON.stringify(saved)); } catch {}
     return null;
-  }, [user]);
+  }, [user, plan]);
 
   return { plan, status, save };
 }

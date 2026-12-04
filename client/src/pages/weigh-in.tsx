@@ -13,7 +13,10 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
 import { useDescentPlan } from "@/hooks/use-descent-plan";
+import { useTeam } from "@/hooks/use-team";
+import { AllowanceDayFacts } from "@/components/allowance-day-facts";
 import { buildDescentPlan, rowOn } from "@/lib/descent-plan";
+import { weighInDayFacts } from "@/lib/weigh-in-day";
 import {
   DAILY_SLOTS, type DailySlotType, parseWeightInput, formatWeight, logForDay, recentReadings,
   practiceChange, timestampFor, loadDrafts, saveDrafts, draftSlotKey,
@@ -230,19 +233,29 @@ export default function WeighIn() {
 
 /** Today's eligibility from the descent plan, as facts, with a way into the full plan. */
 function DescentLine({ dateKey }: { dateKey: string }) {
+  const { profile } = useStore();
   const { plan, status } = useDescentPlan();
+  const team = useTeam();
   const row = useMemo(() => (plan ? rowOn(buildDescentPlan(plan, dateKey), dateKey) : null), [plan, dateKey]);
+  const dayFacts = useMemo(() => weighInDayFacts({
+    weightClass: profile.targetWeightClass,
+    date: dateKey,
+    events: team.membership?.events ?? [],
+    plan,
+  }), [profile.targetWeightClass, dateKey, team.membership?.events, plan]);
   if (status === 'unavailable') return null;
   return (
-    <Link href="/descent" className="flex min-h-11 items-center justify-between rounded-xl border border-muted px-3 py-2 text-sm">
-      {row ? (
+    <Link href="/descent" className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-muted px-3 py-2 text-sm">
+      {dayFacts ? (
+        <AllowanceDayFacts facts={dayFacts} />
+      ) : row ? (
         <span>
           Eligible weight <strong className="font-mono">{row.allowed.toFixed(2)}</strong> · eligible for <strong className="font-mono">{row.eligibleClass}</strong>
         </span>
       ) : (
         <span className="text-muted-foreground">{plan ? 'Descent plan starts later' : 'Set up your descent plan'}</span>
       )}
-      <ChevronRight className="w-4 h-4 text-muted-foreground" />
+      <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
     </Link>
   );
 }

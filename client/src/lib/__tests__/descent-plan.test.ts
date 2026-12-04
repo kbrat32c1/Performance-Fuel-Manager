@@ -92,4 +92,30 @@ describe('classes and validation', () => {
     expect(validateDescentInput({ assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41, weighIns: [{ date: '2026-09-01', weight: 128, allowance: 0 }] })).toMatch(/after the assessment/);
     expect(validateDescentInput({ assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41, weighIns: [] })).toBeNull();
   });
+
+  it('accepts 0 or 1 lb and keeps an unchanged allowance above 1 lb', () => {
+    const base = { assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41 };
+    const high = { date: '2026-10-01', weight: 128, allowance: 5 };
+    expect(validateDescentInput({ ...base, weighIns: [{ date: '2026-10-01', weight: 128, allowance: 1 }] })).toBeNull();
+    expect(validateDescentInput({ ...base, weighIns: [high] })).toMatch(/0 or 1/);
+    expect(validateDescentInput({ ...base, weighIns: [high] }, { storedWeighIns: [high] })).toBeNull();
+    expect(validateDescentInput({ ...base, weighIns: [{ ...high, allowance: 3 }] }, { storedWeighIns: [high] })).toMatch(/0 or 1/);
+  });
+});
+
+describe('allowance does not raise the plan weight', () => {
+  const base: DescentInput = { assessmentDate: '2026-09-14', initialWeight: 128, minimumWeight: 114.41, weighIns: [] };
+
+  it('leaves that day\'s line unchanged and credits at most 1 lb', () => {
+    const line = rowOn(buildDescentPlan(base, '2026-10-01'), '2026-10-01')!.allowed;
+    const weight = Math.round((line + 1.5) * 100) / 100;
+    const withTwo = buildDescentPlan({ ...base, weighIns: [{ date: '2026-10-01', weight, allowance: 2 }] }, '2026-10-02');
+    const withOne = buildDescentPlan({ ...base, weighIns: [{ date: '2026-10-01', weight, allowance: 1 }] }, '2026-10-02');
+    const withNone = buildDescentPlan({ ...base, weighIns: [{ date: '2026-10-01', weight, allowance: 0 }] }, '2026-10-02');
+
+    expect(rowOn(withTwo, '2026-10-01')!.allowed).toBe(line);
+    expect(rowOn(withTwo, '2026-10-01')!.weighIn).toMatchObject({ allowance: 2, counted: true });
+    expect(rowOn(withTwo, '2026-10-02')!.allowed).toBe(rowOn(withOne, '2026-10-02')!.allowed);
+    expect(rowOn(withTwo, '2026-10-02')!.allowed).not.toBe(rowOn(withNone, '2026-10-02')!.allowed);
+  });
 });

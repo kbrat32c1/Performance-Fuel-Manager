@@ -1,4 +1,5 @@
 import { addDays, format, parseISO } from 'date-fns';
+import { ALLOWANCE_RANGE_MESSAGE, allowanceForLimit, formatStoredAllowance, isLegalAllowance } from './weigh-in-allowance';
 
 export interface TeamEvent {
   id: string;
@@ -13,8 +14,10 @@ export interface ScheduledWeighIn {
   event: TeamEvent;
   date: string; // yyyy-MM-dd of this weigh-in day
   day: 1 | 2;
-  /** Allowance for this weigh-in day: the event's allowance on its last day, otherwise 0. */
+  /** Pounds that count this day: 0, or 1 on the event's last day. Never above 1. */
   allowance: number;
+  /** What is stored on the event for this day. May be above 1 on an old row. Defaults to `allowance` when omitted. */
+  storedAllowance?: number;
 }
 
 export const dayKey = (d: Date) => format(d, 'yyyy-MM-dd');
@@ -41,15 +44,28 @@ export function nextScheduledWeighIn(
   for (const event of upcoming) {
     const days = eventDays(event);
     const i = days.findIndex(d => d >= todayKey);
-    if (i >= 0) return { event, date: days[i], day: (i + 1) as 1 | 2, allowance: allowanceOn(event, days[i]) };
+    if (i >= 0) return {
+      event,
+      date: days[i],
+      day: (i + 1) as 1 | 2,
+      allowance: allowanceOn(event, days[i]),
+      storedAllowance: storedAllowanceOn(event, days[i]),
+    };
   }
   return null;
 }
 
-/** Allowance on a given weigh-in day of an event: only its last day carries one. */
+/** Allowance that counts on a weigh-in day: only the event's last day, and at most 1 lb. */
 export function allowanceOn(event: TeamEvent, date: string): number {
+  return allowanceForLimit(storedAllowanceOn(event, date));
+}
+
+/** Stored allowance on a weigh-in day, including an old value above 1 lb. Last day only. */
+export function storedAllowanceOn(event: TeamEvent, date: string): number {
   const days = eventDays(event);
-  return date === days[days.length - 1] ? event.allowance : 0;
+  if (date !== days[days.length - 1]) return 0;
+  const n = Number(event.allowance);
+  return Number.isFinite(n) ? n : 0;
 }
 
 /** The allowance for whatever team event has a weigh-in on `date` (0 if none). */
@@ -61,7 +77,8 @@ export function allowanceForDate(events: TeamEvent[], date: string): number {
 /** "Roger Williams Open (day 2), Sun, Nov 15 · +1 lb" */
 export function describeWeighIn(w: ScheduledWeighIn): string {
   const when = format(parseISO(w.date), 'EEE, MMM d');
-  return `${w.event.name}${w.event.days === 2 ? ` (day ${w.day})` : ''}, ${when}${w.allowance ? ` · +${w.allowance} lb` : ''}`;
+  const stored = w.storedAllowance ?? w.allowance;
+  return `${w.event.name}${w.event.days === 2 ? ` (day ${w.day})` : ''}, ${when}${formatStoredAllowance(stored)}`;
 }
 
 export function validateEvent(input: { name: string; eventDate: string; days: number; allowance?: number }): string | null {
@@ -69,7 +86,7 @@ export function validateEvent(input: { name: string; eventDate: string; days: nu
   if (input.name.trim().length > 80) return 'Keep the name under 80 characters.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.eventDate)) return 'Pick the weigh-in date.';
   if (input.days !== 1 && input.days !== 2) return 'Events are 1 or 2 days.';
-  if (input.allowance != null && ![0, 1, 2].includes(input.allowance)) return 'Allowance is 0, 1 or 2 lb.';
+  if (input.allowance != null && !isLegalAllowance(input.allowance)) return ALLOWANCE_RANGE_MESSAGE;
   return null;
 }
 

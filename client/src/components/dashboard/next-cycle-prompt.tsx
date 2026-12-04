@@ -8,6 +8,8 @@ import { toast } from "@/hooks/use-toast";
 import { useDescentPlan } from "@/hooks/use-descent-plan";
 import type { OfficialWeighIn } from "@/lib/descent-plan";
 import { describeWeighIn, type ScheduledWeighIn } from "@/lib/team-schedule";
+import { AllowanceSelect } from "@/components/allowance-select";
+import { allowanceForLimit, legacyAllowanceNote } from "@/lib/weigh-in-allowance";
 
 interface NextCyclePromptProps {
   profile: {
@@ -56,7 +58,7 @@ function AfterWeighIn({ profile, updateProfile, team }: Omit<NextCyclePromptProp
 
   const [step, setStep] = useState<"weight" | "confirm" | "next" | "pick">("weight");
   const [weight, setWeight] = useState("");
-  const scheduleAllowance = team?.passedAllowance ?? 0;
+  const scheduleAllowance = allowanceForLimit(team?.passedAllowance ?? 0);
   const [allowance, setAllowance] = useState(scheduleAllowance);
   const [allowanceEdited, setAllowanceEdited] = useState(false);
   // The team schedule can load (or change) after this prompt appears; follow it until the athlete picks one.
@@ -138,12 +140,13 @@ function AfterWeighIn({ profile, updateProfile, team }: Omit<NextCyclePromptProp
                   </label>
                   <label className="block min-w-0 space-y-1">
                     <span className="text-xs font-bold">Allowance</span>
-                    <select value={allowance} onChange={e => { setAllowance(Number(e.target.value)); setAllowanceEdited(true); }}
-                      className="h-11 w-full rounded-md border border-input bg-background px-2 text-sm">
-                      {[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>+{n} lb</option>)}
-                    </select>
+                    <AllowanceSelect value={allowance} onChange={n => { setAllowance(n); setAllowanceEdited(true); }}
+                      className="h-11 w-full rounded-md border border-input bg-background px-2 text-sm" />
                   </label>
                 </div>
+                {legacyAllowanceNote(allowance) && (
+                  <p className="text-xs text-muted-foreground">{legacyAllowanceNote(allowance)}</p>
+                )}
                 {dayBeforeHasWeighIn && (
                   <label className="flex min-h-11 items-center gap-3 text-sm">
                     <input type="checkbox" checked={secondDay} onChange={e => setSecondDay(e.target.checked)} className="h-5 w-5" />

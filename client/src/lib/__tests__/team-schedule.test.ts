@@ -45,6 +45,8 @@ describe('validateEvent', () => {
     expect(validateEvent({ name: 'Open', eventDate: '', days: 1 })).toMatch(/date/);
     expect(validateEvent({ name: 'Open', eventDate: '2026-11-14', days: 3 })).toMatch(/1 or 2/);
     expect(validateEvent({ name: 'Open', eventDate: '2026-11-14', days: 2 })).toBeNull();
+    expect(validateEvent({ name: 'Open', eventDate: '2026-11-14', days: 1, allowance: 1 })).toBeNull();
+    expect(validateEvent({ name: 'Open', eventDate: '2026-11-14', days: 1, allowance: 2 })).toMatch(/0 or 1/);
   });
 });
 
@@ -63,5 +65,13 @@ describe('allowance', () => {
     expect(allowanceForDate(events, '2026-11-15')).toBe(1);
     expect(allowanceForDate(events, '2026-11-14')).toBe(0);
     expect(allowanceForDate(events, '2026-11-30')).toBe(0);
+  });
+
+  it('counts at most 1 lb when an old event was saved higher', () => {
+    const old = events.map(e => (e.id === 'rw' ? { ...e, allowance: 2 } : e));
+    expect(allowanceForDate(old, '2026-11-15')).toBe(1);
+    expect(nextScheduledWeighIn(old, [], '2026-11-15')).toMatchObject({ allowance: 1, storedAllowance: 2 });
+    expect(describeWeighIn({ event: old[1], date: '2026-11-15', day: 2, allowance: 1, storedAllowance: 2 }))
+      .toBe('Roger Williams Open (day 2), Sun, Nov 15 · +2 lb saved · scale limit uses +1');
   });
 });

@@ -109,11 +109,22 @@ describe('NextCyclePrompt', () => {
     descent.plan = { assessmentDate: key(noon(-30)), initialWeight: 140, minimumWeight: 125, weighIns: [] };
     render(<NextCyclePrompt profile={baseProfile(yesterday)} updateProfile={vi.fn()} daysUntilWeighIn={-1}
       team={{ name: 'Coast Guard', next: null, passedAllowance: 1 }} />);
+    expect(screen.queryByRole('option', { name: '+2 lb' })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '+1 lb' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/official weight/i), { target: { value: '158.2' } });
     fireEvent.click(screen.getByRole('button', { name: /save official weigh-in/i }));
     fireEvent.click(screen.getByRole('button', { name: /^save official$/i }));
     await waitFor(() => expect(descent.save).toHaveBeenCalled());
     expect((descent.save.mock.calls[0][0] as DescentInput).weighIns[0].allowance).toBe(1);
+  });
+
+  it('prefills +1 when the schedule still has an old allowance above 1 lb', () => {
+    const yesterday = noon(-1);
+    descent.plan = { assessmentDate: key(noon(-30)), initialWeight: 140, minimumWeight: 125, weighIns: [] };
+    render(<NextCyclePrompt profile={baseProfile(yesterday)} updateProfile={vi.fn()} daysUntilWeighIn={-1}
+      team={{ name: 'Coast Guard', next: null, passedAllowance: 5 }} />);
+    expect(screen.getByDisplayValue('+1 lb')).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '+5 lb' })).not.toBeInTheDocument();
   });
 
   it('picks up the allowance when the team schedule loads after the prompt appears', async () => {
