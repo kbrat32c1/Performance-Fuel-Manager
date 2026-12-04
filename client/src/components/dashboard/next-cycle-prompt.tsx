@@ -8,8 +8,6 @@ import { toast } from "@/hooks/use-toast";
 import { useDescentPlan } from "@/hooks/use-descent-plan";
 import type { OfficialWeighIn } from "@/lib/descent-plan";
 import { describeWeighIn, type ScheduledWeighIn } from "@/lib/team-schedule";
-import { AllowanceSelect } from "@/components/allowance-select";
-import { allowanceForLimit, legacyAllowanceNote } from "@/lib/weigh-in-allowance";
 
 interface NextCyclePromptProps {
   profile: {
@@ -24,7 +22,7 @@ interface NextCyclePromptProps {
   updateProfile: (updates: any) => void;
   daysUntilWeighIn: number;
   /** On a team: the next weigh-in from the coach's schedule (null when none are left). */
-  team?: { name: string; next: ScheduledWeighIn | null; passedAllowance?: number };
+  team?: { name: string; next: ScheduledWeighIn | null; passedAllowance?: number; passedAmbiguous?: boolean };
 }
 
 const dateKey = (d: Date) => format(d, "yyyy-MM-dd");
@@ -58,7 +56,7 @@ function AfterWeighIn({ profile, updateProfile, team }: Omit<NextCyclePromptProp
 
   const [step, setStep] = useState<"weight" | "confirm" | "next" | "pick">("weight");
   const [weight, setWeight] = useState("");
-  const scheduleAllowance = allowanceForLimit(team?.passedAllowance ?? 0);
+  const scheduleAllowance = team?.passedAllowance ?? 0;
   const [allowance, setAllowance] = useState(scheduleAllowance);
   const [allowanceEdited, setAllowanceEdited] = useState(false);
   // The team schedule can load (or change) after this prompt appears; follow it until the athlete picks one.
@@ -140,12 +138,16 @@ function AfterWeighIn({ profile, updateProfile, team }: Omit<NextCyclePromptProp
                   </label>
                   <label className="block min-w-0 space-y-1">
                     <span className="text-xs font-bold">Allowance</span>
-                    <AllowanceSelect value={allowance} onChange={n => { setAllowance(n); setAllowanceEdited(true); }}
-                      className="h-11 w-full rounded-md border border-input bg-background px-2 text-sm" />
+                    <select value={allowance} onChange={e => { setAllowance(Number(e.target.value)); setAllowanceEdited(true); }}
+                      className="h-11 w-full rounded-md border border-input bg-background px-2 text-sm">
+                      {[0, 1, 2].map(n => <option key={n} value={n}>+{n} lb</option>)}
+                    </select>
                   </label>
                 </div>
-                {legacyAllowanceNote(allowance) && (
-                  <p className="text-xs text-muted-foreground">{legacyAllowanceNote(allowance)}</p>
+                {team?.passedAmbiguous && !allowanceEdited && (
+                  <p role="note" className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    Two meets were on this day with different allowances. Showing +{allowance}. Pick the allowance for the meet you wrestled.
+                  </p>
                 )}
                 {dayBeforeHasWeighIn && (
                   <label className="flex min-h-11 items-center gap-3 text-sm">

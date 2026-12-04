@@ -9,7 +9,7 @@ import { MobileLayout } from "@/components/mobile-layout";
 import { useTeam, useTeamRoster, type Team } from "@/hooks/use-team";
 import { cn } from "@/lib/utils";
 import { dayKey, describeWeighIn, nextScheduledWeighIn, eventDays, takePendingTeamCode, type TeamEvent } from "@/lib/team-schedule";
-import { formatStoredAllowance, legacyAllowanceNote } from "@/lib/weigh-in-allowance";
+import { SplitSquadNote } from "@/components/allowance-day-facts";
 
 const inputClass = "h-11 w-full rounded-lg border border-muted bg-background px-3 text-base focus:outline-none focus:ring-2 focus:ring-primary";
 const primaryButton = "h-11 rounded-lg bg-primary px-4 font-bold text-primary-foreground disabled:opacity-60";
@@ -156,7 +156,7 @@ function CoachPanel({ team, events, todayKey, onSave, onDelete }: {
                 <button type="button" onClick={() => setEditingId(e.id)} className="flex min-h-11 w-full items-center justify-between gap-3 text-left">
                   <span className="min-w-0">
                     <span className="block font-bold">{e.name}</span>
-                    <span className="block text-sm text-muted-foreground">{eventWhen(e)}{e.days === 2 ? ' · 2 days' : ''}{formatStoredAllowance(e.allowance, e.days === 2 ? 'day 2' : '')}</span>
+                    <span className="block text-sm text-muted-foreground">{eventWhen(e)}{e.days === 2 ? ' · 2 days' : ''}{e.allowance ? ` · +${e.allowance} lb${e.days === 2 ? ' day 2' : ''}` : ''}</span>
                   </span>
                   <span className="text-sm font-bold text-primary">Edit</span>
                 </button>
@@ -222,9 +222,7 @@ function EventForm({ event, onSave, onCancel, onDelete }: {
   const [name, setName] = useState(event?.name ?? '');
   const [eventDate, setEventDate] = useState(event?.eventDate ?? '');
   const [days, setDays] = useState<1 | 2>(event?.days ?? 1);
-  const storedAllowance = event?.allowance ?? 0;
-  const legacyAllowance = storedAllowance > 1;
-  const [allowance, setAllowance] = useState<number | null>(legacyAllowance ? null : storedAllowance);
+  const [allowance, setAllowance] = useState(event?.allowance ?? 0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -238,14 +236,7 @@ function EventForm({ event, onSave, onCancel, onDelete }: {
 
   return (
     <form className="space-y-3 rounded-lg border border-primary/40 p-3"
-      onSubmit={e => {
-        e.preventDefault();
-        if (allowance !== 0 && allowance !== 1) {
-          setError('Pick an allowance of none or +1 lb. The saved number stays until you do.');
-          return;
-        }
-        void run(() => onSave({ name, eventDate, days, allowance }));
-      }}>
+      onSubmit={e => { e.preventDefault(); void run(() => onSave({ name, eventDate, days, allowance })); }}>
       <label className="block space-y-1">
         <span className="text-xs font-bold">Event</span>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="Roger Williams Open" maxLength={80}
@@ -268,8 +259,8 @@ function EventForm({ event, onSave, onCancel, onDelete }: {
       </fieldset>
       <fieldset className="space-y-1">
         <legend className="text-xs font-bold">Allowance {days === 2 ? 'on day 2' : 'for this weigh-in'}</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {[0, 1].map(n => (
+        <div className="grid grid-cols-3 gap-2">
+          {[0, 1, 2].map(n => (
             <button key={n} type="button" aria-pressed={allowance === n} onClick={() => setAllowance(n)}
               className={cn("h-11 rounded-lg border-2 text-sm font-bold", allowance === n ? "border-primary bg-primary/10" : "border-muted")}>
               {n === 0 ? 'None' : `+${n} lb`}
@@ -277,11 +268,9 @@ function EventForm({ event, onSave, onCancel, onDelete }: {
           ))}
         </div>
         <p className="text-xs text-muted-foreground">
-          {days === 2 ? 'Day 2 of a tournament usually gets +1 lb. NCAA allows at most 1 lb.' : 'Use +1 lb when this meet is the day after another one. NCAA allows at most 1 lb.'}
+          +1 for back-to-back duals (max 1 lb, Rule 9.3.2). Tournaments add +1 per extra day: day 2 +1, day 3 +2 (Rule 9.4.5).
+          For day 3, add a 1-day event on that date with +2.
         </p>
-        {legacyAllowance && (
-          <p className="text-xs text-muted-foreground">{legacyAllowanceNote(storedAllowance)}</p>
-        )}
       </fieldset>
       {error && <p role="alert" className="text-sm font-bold text-destructive">{error}</p>}
       {confirmDelete ? (
@@ -396,6 +385,7 @@ function AthletePanel({ team, events, skipped, todayKey, onSkip, onLeave }: {
       <div className="rounded-lg bg-primary/10 p-3">
         <p className="text-xs font-bold text-primary">Your next weigh-in</p>
         <p className="font-bold">{next ? describeWeighIn(next) : 'None left on the schedule'}</p>
+        {next && <SplitSquadNote facts={{ ambiguous: !!next.ambiguous, allowanceLb: next.allowance }} teamLink={false} />}
       </div>
 
       <div>
@@ -407,7 +397,7 @@ function AthletePanel({ team, events, skipped, todayKey, onSkip, onLeave }: {
               <li key={e.id} className="flex min-h-14 items-center justify-between gap-3 py-2">
                 <span className={cn("min-w-0", isSkipped && "text-muted-foreground line-through")}>
                   <span className="block font-bold">{e.name}</span>
-                  <span className="block text-sm text-muted-foreground">{eventWhen(e)}{formatStoredAllowance(e.allowance, e.days === 2 ? 'day 2' : '')}</span>
+                  <span className="block text-sm text-muted-foreground">{eventWhen(e)}{e.allowance ? ` · +${e.allowance} lb${e.days === 2 ? ' day 2' : ''}` : ''}</span>
                 </span>
                 <button type="button" aria-pressed={!isSkipped} aria-label={`${e.name}: ${isSkipped ? 'not wrestling' : 'wrestling'}. Tap to change.`}
                   disabled={pending === e.id} onClick={() => void toggle(e)}

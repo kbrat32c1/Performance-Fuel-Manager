@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { useStore } from "@/lib/store";
-import { allowanceForLimit, scaleLimitLb } from "@/lib/weigh-in-allowance";
+import { allowanceLb, scaleLimitLb } from "@/lib/weigh-in-allowance";
 import { startOfDay, format, subDays } from "date-fns";
 
 export interface Celebration {
@@ -14,7 +14,7 @@ export interface Celebration {
 // Session-level tracking to avoid repeating celebrations
 const celebrated = new Set<string>();
 
-export function useCelebrations(storedAllowance = 0) {
+export function useCelebrations(allowance = 0) {
   const { logs, profile, calculateTarget, getDaysUntilWeighIn, getDailyTracking } = useStore();
   const [celebration, setCelebration] = useState<Celebration | null>(null);
   const prevLogCountRef = useRef(logs.length);
@@ -65,9 +65,9 @@ export function useCelebrations(storedAllowance = 0) {
     // Get today's morning log
     const morningLog = todayLogs.find(l => l.type === 'morning');
 
-    // 1. MADE WEIGHT — competition day at or under the scale limit (class + allowance, max +1)
-    const scaleLimit = scaleLimitLb(targetWeightClass, storedAllowance);
-    const extra = allowanceForLimit(storedAllowance);
+    // 1. MADE WEIGHT — competition day at or under the scale limit (class + allowance in effect)
+    const scaleLimit = scaleLimitLb(targetWeightClass, allowance);
+    const extra = allowanceLb(allowance);
     if (daysUntil === 0 && (newestLog.type === 'weigh-in' || newestLog.type === 'morning') && newestLog.weight <= scaleLimit) {
       trigger({
         type: 'made-weight',
@@ -195,7 +195,7 @@ export function useCelebrations(storedAllowance = 0) {
       return;
     }
 
-  }, [logs, profile, calculateTarget, getDaysUntilWeighIn, getDailyTracking, trigger, storedAllowance]);
+  }, [logs, profile, calculateTarget, getDaysUntilWeighIn, getDailyTracking, trigger, allowance]);
 
   return { celebration, dismiss };
 }

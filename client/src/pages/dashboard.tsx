@@ -3,7 +3,7 @@ import { displayRecoveryScore, healthDateToShow } from "@/lib/recovery-display";
 import { useStore } from "@/lib/store";
 import { useWhoopAutoSync } from "@/hooks/use-whoop-auto-sync";
 import { useTeam } from "@/hooks/use-team";
-import { dayKey, nextScheduledWeighIn, peekPendingTeamCode, allowanceForDate } from "@/lib/team-schedule";
+import { dayKey, nextScheduledWeighIn, peekPendingTeamCode, eventsForDate } from "@/lib/team-schedule";
 import { useDescentPlan } from "@/hooks/use-descent-plan";
 import { weighInDayFacts, type WeighInDayFacts } from "@/lib/weigh-in-day";
 import { AllowanceDayFacts } from "@/components/allowance-day-facts";
@@ -1890,7 +1890,10 @@ export default function Dashboard() {
           profile={profile}
           updateProfile={updateProfile}
           daysUntilWeighIn={daysUntilWeighIn}
-          team={team.membership ? { name: team.membership.team.name, next: scheduledNext, passedAllowance: allowanceForDate(team.membership.events, dayKey(profile.weighInDate), team.membership.skipped) } : undefined}
+          team={team.membership ? (() => {
+            const passed = eventsForDate(team.membership.events, dayKey(profile.weighInDate), team.membership.skipped);
+            return { name: team.membership.team.name, next: scheduledNext, passedAllowance: passed.allowance, passedAmbiguous: passed.ambiguous };
+          })() : undefined}
         />
       )}
 

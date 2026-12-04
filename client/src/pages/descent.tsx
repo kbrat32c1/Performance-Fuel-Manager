@@ -11,10 +11,8 @@ import { useStore } from "@/lib/store";
 import { useDescentPlan } from "@/hooks/use-descent-plan";
 import { useTeam } from "@/hooks/use-team";
 import { AllowanceDayFacts } from "@/components/allowance-day-facts";
-import { AllowanceSelect } from "@/components/allowance-select";
 import { cn } from "@/lib/utils";
 import { weighInDayFacts, type WeighInDayFacts } from "@/lib/weigh-in-day";
-import { allowanceForLimit, legacyAllowanceNote } from "@/lib/weigh-in-allowance";
 import {
   buildDescentPlan, rowOn, firstOpenDate, addDaysKey, validateDescentInput, collapseFlat,
   type DescentInput, type DescentPlan, type DescentRow, type OfficialWeighIn,
@@ -331,10 +329,7 @@ function PreviewImpact({ date, weighIn, saved, shown }: { date: string; weighIn:
   const row = rowOn(shown, date);
   const next = rowOn(shown, addDaysKey(date, 1));
   const before = rowOn(saved, addDaysKey(date, 1));
-  const allowanceText = weighIn.allowance > 1
-    ? ` (+${weighIn.allowance} saved, plan uses +${allowanceForLimit(weighIn.allowance)})`
-    : weighIn.allowance ? ` (+${weighIn.allowance})` : '';
-  const head = `${shortDate(date)} at ${weighIn.weight.toFixed(2)}${allowanceText}:`;
+  const head = `${shortDate(date)} at ${weighIn.weight.toFixed(2)}${weighIn.allowance ? ` (+${weighIn.allowance})` : ''}:`;
   if (!row?.weighIn?.counted) {
     const why = row?.weighIn?.reason === 'second-day' ? 'day 2 of the same tournament' : `below eligible weight of ${row ? lb(row.allowed) : ''}`;
     return <p>{head} would not count ({why}). The plan would not change.</p>;
@@ -454,13 +449,13 @@ function RowEditor({ date, isFuture, allowed, official, preview, dayBeforeHasWei
         </label>
         <label className="block min-w-0 space-y-1">
           <span className="text-xs font-bold">Allowance</span>
-          <AllowanceSelect value={allowance} onChange={setAllowance}
-            className="h-11 w-full rounded-lg border border-muted bg-background px-2" />
+          <select value={allowance} onChange={e => setAllowance(Number(e.target.value))}
+            className="h-11 w-full rounded-lg border border-muted bg-background px-2">
+            {/* 0 to 2. An older saved value above 2 stays listed so the row can be re-saved unchanged. */}
+            {[0, 1, 2, ...(allowance > 2 ? [allowance] : [])].map(n => <option key={n} value={n}>+{n} lb</option>)}
+          </select>
         </label>
       </div>
-      {legacyAllowanceNote(allowance) && (
-        <p className="text-xs text-muted-foreground">{legacyAllowanceNote(allowance)}</p>
-      )}
       {dayBeforeHasWeighIn && (
         <label className="flex min-h-11 items-center gap-3 text-sm">
           <input type="checkbox" checked={secondDay} onChange={e => setSecondDay(e.target.checked)} className="h-5 w-5" />

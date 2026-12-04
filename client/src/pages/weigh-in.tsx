@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { Link } from "wouter";
 import { useDescentPlan } from "@/hooks/use-descent-plan";
 import { useTeam } from "@/hooks/use-team";
-import { AllowanceDayFacts } from "@/components/allowance-day-facts";
+import { AllowanceDayFacts, SplitSquadNote } from "@/components/allowance-day-facts";
 import { buildDescentPlan, rowOn } from "@/lib/descent-plan";
 import { weighInDayFacts } from "@/lib/weigh-in-day";
 import {
@@ -246,9 +246,10 @@ function DescentLine({ dateKey }: { dateKey: string }) {
   }), [profile.targetWeightClass, dateKey, team.membership?.events, team.membership?.skipped, plan]);
   if (status === 'unavailable') return null;
   return (
+    <>
     <Link href="/descent" className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-muted px-3 py-2 text-sm">
       {dayFacts ? (
-        <AllowanceDayFacts facts={dayFacts} />
+        <AllowanceDayFacts facts={dayFacts} splitNote={false} />
       ) : row ? (
         <span>
           Eligible weight <strong className="font-mono">{row.allowed.toFixed(2)}</strong> · eligible for <strong className="font-mono">{row.eligibleClass}</strong>
@@ -258,6 +259,8 @@ function DescentLine({ dateKey }: { dateKey: string }) {
       )}
       <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
     </Link>
+    {dayFacts && <SplitSquadNote facts={dayFacts} />}
+    </>
   );
 }
 

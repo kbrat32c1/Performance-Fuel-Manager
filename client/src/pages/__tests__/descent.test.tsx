@@ -64,6 +64,18 @@ describe('Descent plan page', () => {
     expect(today.getByText('Descent plan. No extra pound.')).toBeInTheDocument();
   });
 
+  it('with two meets today at different allowances, uses the lower one and points to Not wrestling', () => {
+    teamEvents.list = [
+      { id: 'open', name: 'New England Open', eventDate: '2026-11-07', days: 1, allowance: 1 },
+      { id: 'dual', name: 'Dual', eventDate: '2026-11-07', days: 1, allowance: 0 },
+    ];
+    render(<Descent />);
+    const today = within(screen.getByRole('region', { name: 'Today' }));
+    expect(today.getByText('125.0 lb')).toBeInTheDocument();
+    expect(today.getByText(/Two meets are on this day with different allowances\. Using \+0 until you mark the meet you are not wrestling/)).toBeInTheDocument();
+    expect(today.getByRole('link', { name: /team page/i })).toHaveAttribute('href', '/team');
+  });
+
   it('shows today as facts: lowest allowed weight, lightest class, and the morning weight against the line', () => {
     render(<Descent />);
     const today = within(screen.getByRole('region', { name: 'Today' }));

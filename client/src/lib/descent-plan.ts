@@ -7,20 +7,19 @@
  *  2. Each day the line drops a seventh of that, rounded to 0.1 lb, never below the certified
  *     minimum (if rounding lands under it, the minimum itself is shown).
  *  3. An official weigh-in that counts restarts the line the next day from that weight.
- *  4. An allowance on that weigh-in is taken back off, up to the amount it was over the line,
- *     and never more than 1 lb. The day's plan weight is not raised by the allowance.
+ *  4. An allowance on that weigh-in is taken back off, up to the amount it was over the line.
  *  5. A weigh-in below the line, or on day 2 of the same tournament, does not count.
  * Integer math throughout: weights in hundredths of a pound, weekly loss in tenths.
  */
 
-import { allowanceAllowedOnSave, allowanceForLimit, ALLOWANCE_RANGE_MESSAGE } from './weigh-in-allowance';
+import { ALLOWANCE_RANGE_MESSAGE, isLegalAllowance } from './weigh-in-allowance';
 
 export const NCAA_CLASSES = [125, 133, 141, 149, 157, 165, 174, 184, 197, 285] as const;
 
 export interface OfficialWeighIn {
   date: string;           // yyyy-MM-dd
   weight: number;         // lb
-  allowance: number;      // whole pounds allowed that day (0 or 1; an old row may still say more)
+  allowance: number;      // whole pounds allowed that day (0 for most duals)
   secondDay?: boolean;    // day 2 of the same tournament as the day before
 }
 
@@ -99,9 +98,7 @@ export function buildDescentPlan(input: DescentInput, through?: string): Descent
       row.weighIn = { weight: w.weight, allowance: w.allowance, counted: !reason, reason };
       if (!reason) {
         const over = Math.max(weightH - allowedH, 0);
-        // Credit at most 1 lb. The line for this day (allowed) was set above and is not raised.
-        const credit = allowanceForLimit(w.allowance) * 100;
-        anchor = { date, weight: weightH - Math.min(over, credit) };
+        anchor = { date, weight: weightH - Math.min(over, Math.round(w.allowance) * 100) };
       }
     }
     rows.push(row);
@@ -169,8 +166,9 @@ export function validateDescentInput(
   for (const w of input.weighIns ?? []) {
     if (!date(w.date) || !weight(w.weight)) return 'Each weigh-in needs a date and a weight between 50 and 400 lb.';
     if (w.date <= input.assessmentDate!) return 'Official weigh-ins must come after the assessment date.';
+    // 0 to 2 on a new save. An older row saved under the old 0 to 5 range may be re-saved unchanged.
     const prior = opts?.storedWeighIns?.find(s => s.date === w.date)?.allowance;
-    if (!allowanceAllowedOnSave(w.allowance, prior)) return ALLOWANCE_RANGE_MESSAGE;
+    if (!isLegalAllowance(w.allowance) && !(prior !== undefined && w.allowance === prior)) return ALLOWANCE_RANGE_MESSAGE;
     if (seen.has(w.date)) return 'Enter one official weigh-in per date.';
     seen.add(w.date);
   }

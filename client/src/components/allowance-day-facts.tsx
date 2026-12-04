@@ -1,9 +1,8 @@
+import { Link } from 'wouter';
 import type { WeighInDayFacts } from '@/lib/weigh-in-day';
-import { legacyAllowanceNote } from '@/lib/weigh-in-allowance';
 
 /** Scale limit (class + allowance) and plan weight (descent line, no extra pound). */
-export function AllowanceDayFacts({ facts }: { facts: WeighInDayFacts }) {
-  const note = legacyAllowanceNote(facts.storedAllowance);
+export function AllowanceDayFacts({ facts, splitNote = true }: { facts: WeighInDayFacts; splitNote?: boolean }) {
   return (
     <div aria-label="Scale limit and plan weight">
       <div className="grid grid-cols-2 gap-3">
@@ -22,7 +21,21 @@ export function AllowanceDayFacts({ facts }: { facts: WeighInDayFacts }) {
           </p>
         </div>
       </div>
-      {note && <p className="mt-2 text-xs text-muted-foreground">{note}</p>}
+      {splitNote && <SplitSquadNote facts={facts} />}
     </div>
+  );
+}
+
+/**
+ * Two meets that day with different allowances. Points to the Not wrestling control on the Team page.
+ * `teamLink={false}` when already on the Team page.
+ */
+export function SplitSquadNote({ facts, teamLink = true }: { facts: Pick<WeighInDayFacts, 'ambiguous' | 'allowanceLb'>; teamLink?: boolean }) {
+  if (!facts.ambiguous) return null;
+  return (
+    <p role="note" className="mt-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
+      Two meets are on this day with different allowances. Using +{facts.allowanceLb} until you mark the meet you are not wrestling (Not wrestling)
+      {teamLink ? <> on the <Link href="/team" className="underline">Team page</Link>.</> : ' below.'}
+    </p>
   );
 }
