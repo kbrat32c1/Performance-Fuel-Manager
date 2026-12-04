@@ -241,8 +241,9 @@ function DescentLine({ dateKey }: { dateKey: string }) {
     weightClass: profile.targetWeightClass,
     date: dateKey,
     events: team.membership?.events ?? [],
+    skippedIds: team.membership?.skipped ?? [],
     plan,
-  }), [profile.targetWeightClass, dateKey, team.membership?.events, plan]);
+  }), [profile.targetWeightClass, dateKey, team.membership?.events, team.membership?.skipped, plan]);
   if (status === 'unavailable') return null;
   return (
     <Link href="/descent" className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-muted px-3 py-2 text-sm">

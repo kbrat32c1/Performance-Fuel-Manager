@@ -67,6 +67,13 @@ describe('allowance', () => {
     expect(allowanceForDate(events, '2026-11-30')).toBe(0);
   });
 
+  it('uses the event the athlete is wrestling when two events share a day', () => {
+    const skipped = { id: 'skip', name: 'Skipped Open', eventDate: '2026-11-15', days: 1 as const, allowance: 1 };
+    const going = { id: 'go', name: 'Dual', eventDate: '2026-11-15', days: 1 as const, allowance: 0 };
+    expect(allowanceForDate([skipped, going], '2026-11-15', ['skip'])).toBe(0);
+    expect(allowanceForDate([skipped, going], '2026-11-15')).toBe(1);
+  });
+
   it('counts at most 1 lb when an old event was saved higher', () => {
     const old = events.map(e => (e.id === 'rw' ? { ...e, allowance: 2 } : e));
     expect(allowanceForDate(old, '2026-11-15')).toBe(1);

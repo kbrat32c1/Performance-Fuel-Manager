@@ -1182,6 +1182,7 @@ export default function Dashboard() {
         weightClass: profile.targetWeightClass,
         date: dayKey(displayDate),
         events: team.membership?.events ?? [],
+        skippedIds: team.membership?.skipped ?? [],
         plan: descentPlan.plan,
       })
     : null;
@@ -1889,7 +1890,7 @@ export default function Dashboard() {
           profile={profile}
           updateProfile={updateProfile}
           daysUntilWeighIn={daysUntilWeighIn}
-          team={team.membership ? { name: team.membership.team.name, next: scheduledNext, passedAllowance: allowanceForDate(team.membership.events, dayKey(profile.weighInDate)) } : undefined}
+          team={team.membership ? { name: team.membership.team.name, next: scheduledNext, passedAllowance: allowanceForDate(team.membership.events, dayKey(profile.weighInDate), team.membership.skipped) } : undefined}
         />
       )}
 

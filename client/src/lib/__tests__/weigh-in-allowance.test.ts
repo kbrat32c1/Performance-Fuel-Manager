@@ -52,6 +52,23 @@ describe('weighInDayFacts', () => {
     expect(weighInDayFacts({ weightClass: 125, date: '2026-11-14', events: [event], plan })).toBeNull();
   });
 
+  it('ignores an event the athlete is not wrestling when another event is that day', () => {
+    const skipped = { id: 'skip', name: 'Skipped Open', eventDate: '2026-11-15', days: 1 as const, allowance: 1 };
+    const going = { id: 'go', name: 'Dual', eventDate: '2026-11-15', days: 1 as const, allowance: 0 };
+    expect(weighInDayFacts({
+      weightClass: 149, date: '2026-11-15', events: [skipped, going], skippedIds: ['skip'], plan,
+    })).toBeNull();
+    expect(weighInDayFacts({
+      weightClass: 149, date: '2026-11-15', events: [skipped, going], plan,
+    })?.scaleLimit).toBe(150);
+
+    const skippedPlain = { ...skipped, allowance: 0 };
+    const goingPlus = { ...going, allowance: 1 };
+    expect(weighInDayFacts({
+      weightClass: 149, date: '2026-11-15', events: [skippedPlain, goingPlus], skippedIds: ['skip'], plan,
+    })).toMatchObject({ allowanceLb: 1, scaleLimit: 150 });
+  });
+
   it('uses an official weigh-in when there is no team event', () => {
     const withOfficial: DescentInput = {
       ...plan,

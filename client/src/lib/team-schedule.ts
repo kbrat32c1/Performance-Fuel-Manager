@@ -68,9 +68,10 @@ export function storedAllowanceOn(event: TeamEvent, date: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** The allowance for whatever team event has a weigh-in on `date` (0 if none). */
-export function allowanceForDate(events: TeamEvent[], date: string): number {
-  const event = events.find(e => eventDays(e).includes(date));
+/** The allowance for the team event this athlete is wrestling on `date` (0 if none). */
+export function allowanceForDate(events: TeamEvent[], date: string, skippedIds: string[] = []): number {
+  const skipped = new Set(skippedIds);
+  const event = events.find(e => !skipped.has(e.id) && eventDays(e).includes(date));
   return event ? allowanceOn(event, date) : 0;
 }
 

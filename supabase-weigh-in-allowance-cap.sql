@@ -51,9 +51,22 @@ DECLARE
   elem jsonb;
   allow_lb numeric;
   old_allow numeric;
+  prior_weigh_ins jsonb;
 BEGIN
   IF NEW.weigh_ins IS NULL OR jsonb_typeof(NEW.weigh_ins) <> 'array' THEN
     RAISE EXCEPTION 'weigh_ins must be a list';
+  END IF;
+
+  -- The app saves with INSERT ... ON CONFLICT (upsert). That still runs this
+  -- BEFORE INSERT trigger, so OLD is empty even when the athlete already has
+  -- a plan. Read the stored list so an unchanged allowance above 1 lb can stay.
+  prior_weigh_ins := NULL;
+  IF TG_OP = 'UPDATE' THEN
+    prior_weigh_ins := OLD.weigh_ins;
+  ELSIF NEW.user_id IS NOT NULL THEN
+    SELECT p.weigh_ins INTO prior_weigh_ins
+    FROM descent_plans p
+    WHERE p.user_id = NEW.user_id;
   END IF;
 
   FOR elem IN SELECT value FROM jsonb_array_elements(NEW.weigh_ins)
@@ -70,9 +83,9 @@ BEGIN
 
     IF allow_lb > 1 THEN
       old_allow := NULL;
-      IF TG_OP = 'UPDATE' AND OLD.weigh_ins IS NOT NULL AND jsonb_typeof(OLD.weigh_ins) = 'array' THEN
+      IF prior_weigh_ins IS NOT NULL AND jsonb_typeof(prior_weigh_ins) = 'array' THEN
         SELECT (o->>'allowance')::numeric INTO old_allow
-        FROM jsonb_array_elements(OLD.weigh_ins) AS o
+        FROM jsonb_array_elements(prior_weigh_ins) AS o
         WHERE o->>'date' = elem->>'date'
         LIMIT 1;
       END IF;

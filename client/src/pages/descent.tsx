@@ -36,6 +36,7 @@ export default function Descent() {
         weightClass: profile.targetWeightClass,
         date: todayKey,
         events: team.membership?.events ?? [],
+        skippedIds: team.membership?.skipped ?? [],
         plan,
       })
     : null;

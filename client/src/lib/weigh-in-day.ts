@@ -25,6 +25,8 @@ export function storedAllowanceForDate(events: TeamEvent[], date: string): numbe
 /**
  * The two numbers to show on a day that has an allowance.
  * The team schedule wins when this date is on it, including an explicit 0.
+ * Events the athlete marked "Not wrestling" are ignored, so a skipped meet
+ * cannot lend its allowance to a dual on the same day.
  * With no team event, an official weigh-in already saved for the date is used.
  * Returns null when nothing above 0 applies.
  */
@@ -32,11 +34,14 @@ export function weighInDayFacts(input: {
   weightClass: number;
   date: string;
   events: TeamEvent[];
+  skippedIds?: string[];
   plan: DescentInput | null;
 }): WeighInDayFacts | null {
-  const onSchedule = input.events.some(e => eventDays(e).includes(input.date));
+  const skipped = new Set(input.skippedIds ?? []);
+  const events = input.events.filter(e => !skipped.has(e.id));
+  const onSchedule = events.some(e => eventDays(e).includes(input.date));
   const official = input.plan?.weighIns.find(w => w.date === input.date);
-  const stored = onSchedule ? storedAllowanceForDate(input.events, input.date) : (official?.allowance ?? 0);
+  const stored = onSchedule ? storedAllowanceForDate(events, input.date) : (official?.allowance ?? 0);
   const allowanceLb = allowanceForLimit(stored);
   if (allowanceLb === 0 && !allowanceOverCap(stored)) return null;
 
